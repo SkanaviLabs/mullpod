@@ -86,6 +86,8 @@ tunnel:
                             # the host network; later refreshes go through the tunnel
 
 # dial_timeout: max time for one outbound connection, including the SOCKS handshake.
+# While the tunnel is down, a new connection first waits up to this long for it to
+# come back.
 dial_timeout: 15s
 
 # idle_timeout: close a relayed connection (CONNECT, SOCKS5 or plain HTTP) after

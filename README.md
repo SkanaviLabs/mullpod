@@ -172,8 +172,8 @@ are rejected, because Mullvad's exit proxies have no auth. Restart after editing
 
 A target that rate-limits per IP can be spread over many exits. What matters most:
 
-- **Wait for `/health` to return 200** before starting. Until the tunnel is up the proxy
-  answers every request with an error straight away.
+- **Wait for `/health` to return 200** before starting. Until the tunnel is up, new
+  connections wait up to `dial_timeout` for it, then fail with an error.
 - **Use keep-alive.** Through a proxy, every new connection pays for a `CONNECT`, a hop to
   the exit and a TLS handshake: often over a second, against a fraction of that for a request
   on an open connection. A client that opens a connection per request is several times slower.
@@ -216,7 +216,8 @@ that doesn't contain the session's server it reports a server from that exit ins
 
 Every response through the HTTP proxy carries `X-Mullvad-Server` (on `CONNECT`, in the
 `200` reply). Logs are one JSON line per connection, on stdout; `-log <file>` also appends
-them to a file. Each line has `ms` (how long the connection was open) and `dial_ms` (how long
+them to a file, which is rotated at 100 MB keeping the last 5 as `<file>.1` … `<file>.5`
+(`-log-max-mb`, `-log-keep`). Each line has `ms` (how long the connection was open) and `dial_ms` (how long
 reaching the target through the exit took).
 
 ## What it is
@@ -295,7 +296,8 @@ client → 127.0.0.1 → mullpod ─ in-process WireGuard tunnel → entry serve
   The stack exists only inside the process, so nothing else on the machine can use it and the
   proxy has no other route out.
 - **Fails closed:** the proxy never dials the internet directly. While the tunnel is down,
-  requests fail at once with `503`, and no exit server is blamed.
+  new connections wait up to `dial_timeout` for it to come back, then fail with `503`. No
+  exit server is blamed.
 - **Entry server:** chosen from `tunnel.entry`, a Mullvad code such as `us-mia`, `se` or
   `de-fra-wg-001`. Pick one near you.
 - **Tunnel health:** probes `10.64.0.1:1080` (Mullvad's internal DNS/proxy endpoint,

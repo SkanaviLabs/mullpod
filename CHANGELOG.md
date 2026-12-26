@@ -32,6 +32,17 @@ Each entry starts with the part of mullpod it changes:
   [dist/mullpod.plist](dist/mullpod.plist) (macOS launchd) and
   [dist/mullpod.service](dist/mullpod.service) (systemd user unit).
 
+- **Logging:** the `-log` file is rotated before it exceeds 100 MB, keeping the last 5 as
+  `<file>.1` (newest) to `<file>.5`; older ones are deleted. `-log-max-mb` (`0` = never
+  rotate) and `-log-keep` change that. Before, it grew without limit.
+
+### Changed
+
+- **Proxy:** while the tunnel is down, new connections wait up to `dial_timeout` for it to
+  come back instead of failing at once with `503`, and one interrupted by an outage is
+  retried once. A single lost health probe or a switch of entry server now delays them
+  rather than refusing them. The wait counts in `dial_ms`. `GET /ip` still fails at once.
+
 ### Fixed
 
 - **Logging:** mullpod no longer dies silently when its stdout or stderr is a pipe whose

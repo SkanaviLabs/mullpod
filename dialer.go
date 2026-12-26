@@ -27,7 +27,26 @@ type Dialer struct {
 	br      *Breaker
 	net     netDialer
 	timeout time.Duration
-	ready   func() bool // nil = always; false fails fast instead of benching exits
+	ready   func() bool // nil = always; while false, dials wait instead of benching exits
+}
+
+// readyPoll is how often a waiting dial checks whether the tunnel is back.
+const readyPoll = 50 * time.Millisecond
+
+// awaitReady waits for the tunnel until deadline, so a dropped probe or a
+// switch of entry server delays new connections instead of failing them.
+func (d *Dialer) awaitReady(ctx context.Context, deadline time.Time) error {
+	for d.ready != nil && !d.ready() {
+		left := time.Until(deadline)
+		if left <= 0 {
+			return errTunnelDown
+		}
+		sleepCtx(ctx, min(left, readyPoll))
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+	}
+	return nil
 }
 
 // UpstreamError means the exit's SOCKS proxy itself could not be used.
@@ -39,10 +58,16 @@ type UpstreamError struct {
 func (e *UpstreamError) Error() string { return fmt.Sprintf("upstream %s: %v", e.Server, e.Err) }
 func (e *UpstreamError) Unwrap() error { return e.Err }
 
-// Dial returns the connection and the server it exits from.
+// Dial returns the connection and the server it exits from. While the tunnel is
+// down it waits up to the dial timeout for it to come back; a read-only check
+// (Peek) fails at once instead.
 func (d *Dialer) Dial(ctx context.Context, sel Selection, target string) (net.Conn, string, error) {
-	if d.ready != nil && !d.ready() {
-		return nil, "", errTunnelDown
+	wait := d.timeout
+	if sel.Peek {
+		wait = 0
+	}
+	if err := d.awaitReady(ctx, time.Now().Add(wait)); err != nil {
+		return nil, "", err
 	}
 	if sel.Exit == exitCurrent {
 		ctx, cancel := context.WithTimeout(ctx, d.timeout)
@@ -61,6 +86,7 @@ func (d *Dialer) Dial(ctx context.Context, sel Selection, target string) (net.Co
 
 	tried := map[string]bool{}
 	var last error
+	waited := false
 	for attempt := 0; attempt < 2; attempt++ {
 		r, err := d.picker.Pick(sel, tried)
 		if err != nil {
@@ -87,7 +113,18 @@ func (d *Dialer) Dial(ctx context.Context, sel Selection, target string) (net.Co
 			return nil, r.Hostname, ctx.Err()
 		}
 		if d.ready != nil && !d.ready() {
-			return nil, r.Hostname, errTunnelDown // not the exit's fault
+			// Not the exit's fault: once the tunnel is back, try again (only
+			// once, so a flapping tunnel can't keep a client waiting).
+			if waited {
+				return nil, r.Hostname, errTunnelDown
+			}
+			waited = true
+			if err := d.awaitReady(ctx, time.Now().Add(wait)); err != nil {
+				return nil, r.Hostname, err
+			}
+			delete(tried, r.Hostname)
+			attempt--
+			continue
 		}
 		pen := d.br.Fail(r.Hostname)
 		slog.Warn("upstream failed", "server", r.Hostname, "err", err.Error(), "benched_s", int(pen.Seconds()))

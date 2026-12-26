@@ -111,7 +111,7 @@ When mullpod can't open the connection, the HTTP proxy answers with a plain-text
 | `400` | unknown exit (see `/exits`), or a plain request sent to a proxy port |
 | `407` | missing credentials on a `challenge` listener, or wrong `PROXY_PASSWORD` |
 | `502` | the exit server or the target refused or failed the connection |
-| `503` | the tunnel isn't up yet, or there is no relay list |
+| `503` | the tunnel is down and didn't come back within `dial_timeout`, or there is no relay list |
 | `504` | timed out reaching the exit server or the target (`dial_timeout`) |
 
 Once a `CONNECT` tunnel is open, mullpod only relays encrypted bytes: it can't see the
@@ -132,7 +132,8 @@ connection closes:
 `proto` is `http-connect`, `http` or `socks5`. `ms` is how long the connection was open,
 not request latency: a keep-alive connection carries many requests and sits idle between
 them. `dial_ms` is how long reaching the target through the exit took (the exit's SOCKS
-handshake and the TCP connect to the target); a slow exit shows here. On failure the line
+handshake and the TCP connect to the target), including any wait for the tunnel to come back;
+a slow exit shows here. On failure the line
 has `level` `INFO` with an `err` field, and the connection counts as `result="error"` in
 [`/metrics`](#get-metrics). `err: "idle timeout"` means mullpod closed the connection after
 `idle_timeout` with no bytes in either direction.

@@ -334,7 +334,7 @@ func TestOpenLogKeepsFileWhenStdoutBreaks(t *testing.T) {
 	setCrashOutput = func(f *os.File) error { crash = f; return nil }
 	t.Cleanup(func() { setCrashOutput = old })
 
-	w, closeLog, err := openLog(path, brokenWriter{})
+	w, closeLog, err := openLog(path, brokenWriter{}, 0, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -348,7 +348,7 @@ func TestOpenLogKeepsFileWhenStdoutBreaks(t *testing.T) {
 	if crash != nil {
 		t.Error("crash output not reset on close")
 	}
-	w2, closeLog2, err := openLog(path, io.Discard)
+	w2, closeLog2, err := openLog(path, io.Discard, 0, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -359,19 +359,19 @@ func TestOpenLogKeepsFileWhenStdoutBreaks(t *testing.T) {
 		t.Errorf("log file = %q, want both lines appended", b)
 	}
 
-	if w, _, err := openLog("", io.Discard); err != nil || w != io.Discard {
+	if w, _, err := openLog("", io.Discard, 0, 1); err != nil || w != io.Discard {
 		t.Errorf("no -log: %v, %v", w, err)
 	}
 	blocker := filepath.Join(t.TempDir(), "file")
 	os.WriteFile(blocker, nil, 0o600)
-	if _, _, err := openLog(filepath.Join(blocker, "x.log"), io.Discard); err == nil {
+	if _, _, err := openLog(filepath.Join(blocker, "x.log"), io.Discard, 0, 1); err == nil {
 		t.Error("expected an error when the log directory can't be made")
 	}
-	if _, _, err := openLog(t.TempDir(), io.Discard); err == nil {
+	if _, _, err := openLog(t.TempDir(), io.Discard, 0, 1); err == nil {
 		t.Error("expected an error opening a directory as the log")
 	}
 	setCrashOutput = func(*os.File) error { return errors.New("no") }
-	if _, _, err := openLog(filepath.Join(t.TempDir(), "x.log"), io.Discard); err == nil {
+	if _, _, err := openLog(filepath.Join(t.TempDir(), "x.log"), io.Discard, 0, 1); err == nil {
 		t.Error("expected the crash-output error")
 	}
 }

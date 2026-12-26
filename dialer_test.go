@@ -88,6 +88,72 @@ func TestDialErrors(t *testing.T) {
 	}
 }
 
+// A short tunnel outage delays a dial instead of failing it, and benches nobody.
+func TestDialWaitsForTunnel(t *testing.T) {
+	ctx := context.Background()
+	r := newRig(t, "se-sto-wg-001")
+	r.d.timeout = 3 * time.Second
+	target := silentServer(t, "")
+	sel := Selection{Exit: "se", Session: "s"}
+	var up atomic.Bool
+	r.d.ready = up.Load
+	recoverSoon := func() { time.Sleep(60 * time.Millisecond); up.Store(true) }
+
+	// Down when the dial starts.
+	go recoverSoon()
+	c, _, err := r.d.Dial(ctx, sel, target)
+	if err != nil {
+		t.Fatalf("dial across an outage: %v", err)
+	}
+	c.Close()
+
+	// Goes down while dialing the exit: the same exit is tried again.
+	real := r.d.net
+	var dials atomic.Int32
+	r.d.net = dialFunc(func(ctx context.Context, network, addr string) (net.Conn, error) {
+		if dials.Add(1) == 1 {
+			up.Store(false)
+			go recoverSoon()
+			return nil, errors.New("tunnel lost")
+		}
+		return real.DialContext(ctx, network, addr)
+	})
+	c, _, err = r.d.Dial(ctx, sel, target)
+	if err != nil {
+		t.Fatalf("dial interrupted by an outage: %v", err)
+	}
+	c.Close()
+	if r.d.br.Unhealthy() != 0 {
+		t.Error("tunnel outage benched the exit")
+	}
+
+	// Goes down on every attempt: give up instead of retrying forever.
+	r.d.net = dialFunc(func(context.Context, string, string) (net.Conn, error) {
+		up.Store(false)
+		go recoverSoon()
+		return nil, errors.New("tunnel lost")
+	})
+	if _, _, err := r.d.Dial(ctx, sel, target); !errors.Is(err, errTunnelDown) {
+		t.Errorf("flapping tunnel: %v", err)
+	}
+	time.Sleep(100 * time.Millisecond) // let the last recoverSoon finish
+
+	// Read-only checks don't wait; a canceled client stops waiting.
+	up.Store(false)
+	start := time.Now()
+	if _, _, err := r.d.Dial(ctx, Selection{Exit: "se", Peek: true}, target); !errors.Is(err, errTunnelDown) {
+		t.Errorf("peek: %v", err)
+	}
+	cctx, cancel := context.WithTimeout(ctx, 20*time.Millisecond)
+	defer cancel()
+	if _, _, err := r.d.Dial(cctx, sel, target); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("canceled wait: %v", err)
+	}
+	if time.Since(start) > time.Second {
+		t.Error("peek or canceled dial waited for the tunnel")
+	}
+}
+
 func TestViaRelayResolveError(t *testing.T) {
 	cat := NewCatalog(func(context.Context, string) ([]string, error) { return nil, errors.New("dns") })
 	relay := &Relay{Hostname: "de-fra-wg-001", SocksName: "unresolvable"}

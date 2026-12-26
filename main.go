@@ -84,10 +84,16 @@ func cli(args []string, stdout, stderr io.Writer) int {
 	showVersion := fs.Bool("version", false, "print version, copyright and license, then exit")
 	showLicenses := fs.Bool("licenses", false, "print copyright and license notices (including third-party), then exit")
 	logPath := fs.String("log", "", "also append the JSON log to this file; it keeps logging when stdout goes away, and crash output (panics, fatal runtime errors) is written there too")
+	logMaxMB := fs.Int("log-max-mb", 100, "rotate the -log file before it grows past this many MB (0 = never)")
+	logKeep := fs.Int("log-keep", 5, "how many rotated -log files to keep (<file>.1 is the newest)")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
 		}
+		return 2
+	}
+	if *logMaxMB < 0 || *logKeep < 1 {
+		fmt.Fprintln(stderr, "mullpod: -log-max-mb must be 0 or more and -log-keep at least 1")
 		return 2
 	}
 	if *showLicenses {
@@ -104,7 +110,7 @@ func cli(args []string, stdout, stderr io.Writer) int {
 		return 0
 	}
 
-	out, closeLog, err := openLog(*logPath, stdout)
+	out, closeLog, err := openLog(*logPath, stdout, int64(*logMaxMB)<<20, *logKeep)
 	if err != nil {
 		fmt.Fprintf(stderr, "mullpod: -log: %v\n", err)
 		return 1
@@ -127,8 +133,9 @@ func cli(args []string, stdout, stderr io.Writer) int {
 // openLog returns where the log goes: stdout alone, or with path set, the file
 // first and then stdout. Losing stdout (a closed terminal, a dead tee) then
 // costs only the copy on stdout. Unrecovered panics and fatal runtime errors are
-// also written to the file, since stderr may be gone too.
-func openLog(path string, stdout io.Writer) (io.Writer, func(), error) {
+// also written to the file, since stderr may be gone too. The file is rotated
+// before it exceeds maxBytes (0 = never), keeping the last keep files.
+func openLog(path string, stdout io.Writer, maxBytes int64, keep int) (io.Writer, func(), error) {
 	if path == "" {
 		return stdout, func() {}, nil
 	}
@@ -137,15 +144,11 @@ func openLog(path string, stdout io.Writer) (io.Writer, func(), error) {
 			return nil, nil, err
 		}
 	}
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o600)
+	rf, err := openRotating(path, maxBytes, keep)
 	if err != nil {
 		return nil, nil, err
 	}
-	if err := setCrashOutput(f); err != nil {
-		f.Close()
-		return nil, nil, err
-	}
-	return &logWriter{file: f, stdout: stdout}, func() { setCrashOutput(nil); f.Close() }, nil
+	return &logWriter{file: rf, stdout: stdout}, func() { rf.Close() }, nil
 }
 
 var setCrashOutput = func(f *os.File) error { return debug.SetCrashOutput(f, debug.CrashOptions{}) }

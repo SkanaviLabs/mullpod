@@ -151,7 +151,7 @@ func TestEmbeddedTunnelFailover(t *testing.T) {
 	if !waitFor(t, 5*time.Second, func() bool { return !tun.Ready() }) {
 		t.Fatal("tunnel did not notice the dead entry server")
 	}
-	d := &Dialer{cat: cat, picker: pk, br: NewBreaker(time.Minute, time.Hour), net: tun, timeout: time.Second, ready: tun.Ready}
+	d := &Dialer{cat: cat, picker: pk, br: NewBreaker(time.Minute, time.Hour), net: tun, timeout: 50 * time.Millisecond, ready: tun.Ready}
 	if _, _, err := d.Dial(ctx, Selection{Exit: "se"}, "example.com:443"); !errors.Is(err, errTunnelDown) {
 		t.Errorf("dial while down: want errTunnelDown, got %v", err)
 	}
