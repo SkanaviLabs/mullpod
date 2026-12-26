@@ -443,7 +443,7 @@ plain `go build` in a checkout reports `dev-<commit>`; `go install github.com/Sk
 installs it into `$GOBIN` instead. The binary still reads `.env` and `config.yaml` from the
 working directory.
 
-Releases are git tags (`v1.1.0`); [CHANGELOG.md](CHANGELOG.md) lists what changed in each.
+Releases are git tags (`v1.2.0`); [CHANGELOG.md](CHANGELOG.md) lists what changed in each.
 
 `make test` checks `gofmt`, runs `go vet`, and runs the tests with `-race` and coverage.
 Coverage is about 80% of statements; the uncovered part is mostly `main()` wiring and the

@@ -14,6 +14,8 @@ Each entry starts with the part of mullpod it changes:
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-26
+
 ### Added
 
 - **Proxy:** `idle_timeout` (default `10m`): a `CONNECT`, SOCKS5 or plain-HTTP connection
@@ -31,10 +33,9 @@ Each entry starts with the part of mullpod it changes:
 - **Build:** service files for running mullpod in the background with automatic restart:
   [dist/mullpod.plist](dist/mullpod.plist) (macOS launchd) and
   [dist/mullpod.service](dist/mullpod.service) (systemd user unit).
-
 - **Logging:** the `-log` file is rotated before it exceeds 100 MB, keeping the last 5 as
   `<file>.1` (newest) to `<file>.5`; older ones are deleted. `-log-max-mb` (`0` = never
-  rotate) and `-log-keep` change that. Before, it grew without limit.
+  rotate) and `-log-keep` change that.
 
 ### Changed
 
@@ -105,6 +106,7 @@ First release.
   and Prometheus `/metrics`.
 - **Logging:** one JSON log line per connection on stdout.
 
-[Unreleased]: https://github.com/SkanaviLabs/mullpod/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/SkanaviLabs/mullpod/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/SkanaviLabs/mullpod/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/SkanaviLabs/mullpod/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/SkanaviLabs/mullpod/releases/tag/v1.0.0

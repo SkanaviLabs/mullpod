@@ -8,7 +8,7 @@ mullpod has two interfaces:
   responses. Read-only `GET` endpoints for status and lookups, and `POST` for anything that
   changes state.
 
-This reference covers version 1.1.0. See [CHANGELOG.md](../CHANGELOG.md) for changes.
+This reference covers version 1.2.0. See [CHANGELOG.md](../CHANGELOG.md) for changes.
 
 - [Proxy ports](#proxy-ports)
   - [Choosing the exit](#choosing-the-exit)
@@ -157,7 +157,7 @@ curl -s 127.0.0.1:8088/health
 ```json
 {
   "status": "ok",
-  "version": "v1.1.0",
+  "version": "v1.2.0",
   "tunnel": true,
   "relays": 530,
   "catalog_age_s": 3,
